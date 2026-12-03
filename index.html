@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小道具帖 — 自作Webアプリ集</title>
+  <meta name="description" content="ブラウザ内だけで完結する、シンプルで安全な自作Webツール集です。" />
+
+  <!-- Google Fonts: しっぽり明朝（見出し用） & Noto Sans JP（本文用） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;700;800&display=swap"
+    rel="stylesheet" />
+
+  <!-- 墨と朱のシンプルなSVGファビコン -->
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23B83B2A'/%3E%3Crect x='6' y='6' width='52' height='52' rx='4' fill='none' stroke='%23F6F2E9' stroke-width='2.5'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='serif' font-weight='bold' font-size='30' fill='%23F6F2E9'%3E帖%3C/text%3E%3C/svg%3E" />
+
+  <style>
+    /* ==========================================================================
+       日本の伝統色を用いたカラーパレット（昼：和紙 / 夜：漆黒）
+       ========================================================================== */
+    :root {
+      --bg-base: #f6f2e9;           /* 生成り・和紙色 */
+      --bg-surface: #fdfbf7;        /* 白練（カード背景） */
+      --bg-surface-hover: #ffffff;  /* 胡粉色（ホバー時） */
+      --bg-tag: #ede6d6;            /* 鳥の子色（タグ背景） */
+      --text-main: #1f1d1a;         /* 墨色 */
+      --text-muted: #665f55;        /* 利休鼠・薄墨 */
+      --text-subtle: #8c8478;       /* 灰茶 */
+      --border-line: #ddd4c3;       /* 亜麻色の罫線 */
+      --border-strong: #c2b6a0;     /* 濃い罫線 */
+      --accent-shu: #b83b2a;        /* 朱色・茜色（落款・アクセント） */
+      --accent-shu-soft: rgba(184, 59, 42, 0.08);
+      --accent-ai: #1e3a5f;         /* 藍色 */
+      --accent-kin: #a68246;        /* 金茶 */
+      --pattern-color: rgba(140, 128, 108, 0.08);
+      --shadow-card: 0 4px 20px -4px rgba(31, 29, 26, 0.06);
+      --shadow-card-hover: 0 14px 28px -8px rgba(31, 29, 26, 0.12);
+    }
+
+    /* 夜の装い（ダークモード） */
+    [data-theme="dark"] {
+      --bg-base: #151412;           /* 漆黒・炭色 */
+      --bg-surface: #1d1b18;        /* 黒橡 */
+      --bg-surface-hover: #24211d;  /* 焦茶墨 */
+      --bg-tag: #2a2621;            /* 憲法染 */
+      --text-main: #ebe5d8;         /* 生成り文字 */
+      --text-muted: #a89f91;        /* 銀鼠 */
+      --text-subtle: #787064;       /* 鈍色 */
+      --border-line: #302c26;       /* 墨線 */
+      --border-strong: #4a4339;     /* 濃い墨線 */
+      --accent-shu: #d45542;        /* 明るい朱 */
+      --accent-shu-soft: rgba(212, 85, 66, 0.14);
+      --accent-ai: #6890bd;         /* 浅葱・淡藍 */
+      --accent-kin: #c9a468;        /* 黄金茶 */
+      --pattern-color: rgba(235, 229, 216, 0.035);
+      --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.35);
+      --shadow-card-hover: 0 16px 32px -8px rgba(0, 0, 0, 0.55);
+    }
+
+    /* ==========================================================================
+       基本リセット & ベーススタイル
+       ========================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.3s ease, color 0.3s ease;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* 背景の伝統文様（七宝つなぎ風の淡いSVGパターン） */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='none' stroke='%238c806c' stroke-width='0.8' stroke-opacity='0.14'%3E%3Ccircle cx='30' cy='30' r='22'/%3E%3Ccircle cx='0' cy='0' r='22'/%3E%3Ccircle cx='60' cy='0' r='22'/%3E%3Ccircle cx='0' cy='60' r='22'/%3E%3Ccircle cx='60' cy='60' r='22'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: 60px 60px;
+      mask-image: radial-gradient(ellipse at 50% 20%, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.15) 100%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 20%, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.15) 100%);
+    }
+
+    .font-mincho {
+      font-family: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+    }
+
+    /* ==========================================================================
+       レイアウトコンテナ
+       ========================================================================== */
+    .page-wrapper {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem 3rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ==========================================================================
+       上部バー（テーマ切替など）
+       ========================================================================== */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2.5rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border-line);
+    }
+
+    .site-slug {
+      font-size: 0.75rem;
+      letter-spacing: 0.18em;
+      color: var(--text-subtle);
+      text-transform: uppercase;
+    }
+
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.75rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-radius: 3px;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--accent-kin);
+      color: var(--text-main);
+    }
+
+    .theme-toggle svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* ==========================================================================
+       ヘッダー（題字・落款印）
+       ========================================================================== */
+    .hero {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 2rem;
+      margin-bottom: 3.5rem;
+    }
+
+    .hero-main {
+      max-width: 620px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+      color: var(--accent-shu);
+      font-weight: 500;
+      margin-bottom: 0.75rem;
+    }
+
+    .hero-eyebrow::before {
+      content: "";
+      display: inline-block;
+      width: 24px;
+      height: 1px;
+      background-color: var(--accent-shu);
+    }
+
+    .hero-title-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .hero-title {
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      line-height: 1.25;
+      color: var(--text-main);
+    }
+
+    /* 朱色の落款（はんこ） */
+    .hanko-seal {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: 1.5px solid var(--accent-shu);
+      border-radius: 3px;
+      color: var(--accent-shu);
+      font-size: 0.7rem;
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: 0.05em;
+      transform: rotate(-3deg);
+      user-select: none;
+      flex-shrink: 0;
+      background-color: var(--accent-shu-soft);
+    }
+
+    .hero-desc {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      line-height: 1.85;
+    }
+
+    /* 右側の縦書き飾り文字（PC表示のみ） */
+    .hero-vertical {
+      writing-mode: vertical-rl;
+      font-size: 0.85rem;
+      letter-spacing: 0.3em;
+      color: var(--text-subtle);
+      border-right: 1px solid var(--border-line);
+      padding-right: 0.85rem;
+      padding-top: 0.2rem;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    /* ==========================================================================
+       セクション見出し（御品書・一覧）
+       ========================================================================== */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      color: var(--text-main);
+    }
+
+    .section-title::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      background-color: var(--accent-shu);
+      transform: rotate(45deg);
+    }
+
+    .section-line {
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, var(--border-strong), transparent);
+    }
+
+    .app-count {
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      color: var(--text-subtle);
+    }
+
+    /* ==========================================================================
+       アプリ一覧グリッド & 和風カード
+       ========================================================================== */
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+      gap: 1.5rem;
+      margin-bottom: 4rem;
+    }
+
+    .app-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1.65rem 1.75rem 1.5rem;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-line);
+      border-radius: 4px;
+      text-decoration: none;
+      color: inherit;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.25s ease,
+                  border-color 0.25s ease,
+                  background-color 0.25s ease;
+      overflow: hidden;
+    }
+
+    /* カード上部の朱色アクセントライン（ホバー時に伸びる） */
+    .app-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent-shu), var(--accent-kin));
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 右下隅の繊細なL字枠飾り */
+    .app-card::after {
+      content: "";
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      width: 14px;
+      height: 14px;
+      border-right: 1px solid var(--border-strong);
+      border-bottom: 1px solid var(--border-strong);
+      opacity: 0.6;
+      transition: opacity 0.25s ease, border-color 0.25s ease;
+      pointer-events: none;
+    }
+
+    .app-card:hover,
+    .app-card:focus-visible {
+      transform: translateY(-4px);
+      background-color: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-card-hover);
+      outline: none;
+    }
+
+    .app-card:focus-visible {
+      box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent-shu);
+    }
+
+    .app-card:hover::before,
+    .app-card:focus-visible::before {
+      transform: scaleX(1);
+    }
+
+    .app-card:hover::after,
+    .app-card:focus-visible::after {
+      opacity: 1;
+      border-color: var(--accent-kin);
+    }
+
+    /* カード上部：漢数字番号・アイコン・種類ラベル */
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.15rem;
+    }
+
+    .card-index-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .card-kanji-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: 1px solid var(--accent-shu);
+      border-radius: 2px;
+      color: var(--accent-shu);
+      background-color: var(--accent-shu-soft);
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .card-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 4px;
+      background-color: var(--bg-tag);
+      color: var(--accent-ai);
+    }
+
+    .card-icon svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    .card-badge {
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      color: var(--text-subtle);
+      border: 1px solid var(--border-line);
+      padding: 0.15rem 0.55rem;
+      border-radius: 2px;
+    }
+
+    /* カード本文：タイトル・説明 */
+    .card-body {
+      margin-bottom: 1.5rem;
+    }
+
+    .card-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-main);
+      margin-bottom: 0.25rem;
+    }
+
+    .card-subtitle {
+      font-size: 0.75rem;
+      letter-spacing: 0.06em;
+      color: var(--accent-kin);
+      margin-bottom: 0.85rem;
+      font-weight: 500;
+    }
+
+    .card-desc {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.75;
+    }
+
+    /* カード下部：タグ・開くリンク */
+    .card-foot {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-top: 1rem;
+      border-top: 1px dashed var(--border-line);
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .tag {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background-color: var(--bg-tag);
+      padding: 0.2rem 0.55rem;
+      border-radius: 2px;
+      letter-spacing: 0.03em;
+    }
+
+    .card-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--accent-shu);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .card-action svg {
+      width: 15px;
+      height: 15px;
+      transition: transform 0.25s ease;
+    }
+
+    .app-card:hover .card-action svg,
+    .app-card:focus-visible .card-action svg {
+      transform: translateX(4px);
+    }
+
+    /* ==========================================================================
+       フッター
+       ========================================================================== */
+    .site-footer {
+      margin-top: auto;
+      padding-top: 1.75rem;
+      border-top: 1px solid var(--border-line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      font-size: 0.8rem;
+      color: var(--text-subtle);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+    }
+
+    .footer-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--text-muted);
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    .footer-link:hover {
+      color: var(--accent-shu);
+    }
+
+    .footer-link svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    /* ==========================================================================
+       レスポンシブ調整（モバイル）
+       ========================================================================== */
+    @media (max-width: 640px) {
+      .page-wrapper {
+        padding: 1.5rem 1.15rem 2.25rem;
+      }
+
+      .top-bar {
+        margin-bottom: 1.75rem;
+      }
+
+      .hero {
+        margin-bottom: 2.5rem;
+      }
+
+      .hero-vertical {
+        display: none;
+      }
+
+      .app-card {
+        padding: 1.35rem 1.3rem 1.25rem;
+      }
+    }
+
+    /* 初回表示時のさりげないフェードイン */
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .app-card {
+      animation: fadeUp 0.5s ease backwards;
+    }
+
+    .app-card:nth-child(2) {
+      animation-delay: 0.08s;
+    }
+
+    .app-card:nth-child(3) {
+      animation-delay: 0.16s;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .app-card {
+        animation: none;
+      }
+    }
+  </style>
+
+  <!-- ページ描画前にテーマを適用してチラつきを防止 -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = saved || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+</head>
+
+<body>
+  <div class="page-wrapper">
+
+    <!-- 上部バー -->
+    <header class="top-bar">
+      <span class="site-slug">yunics-highfield / static-apps</span>
+      <button type="button" id="themeToggle" class="theme-toggle" aria-label="配色を切り替える">
+        <!-- 太陽アイコン（夜→昼） -->
+        <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+        <!-- 月アイコン（昼→夜） -->
+        <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+        <span id="themeLabel">夜の装い</span>
+      </button>
+    </header>
+
+    <!-- タイトルエリア -->
+    <section class="hero" aria-label="サイト概要">
+      <div class="hero-main">
+        <p class="hero-eyebrow">日々の実用・単一HTML道具集</p>
+        <div class="hero-title-row">
+          <h1 class="hero-title font-mincho">小道具帖</h1>
+          <span class="hanko-seal font-mincho" aria-hidden="true">自<br />作</span>
+        </div>
+        <p class="hero-desc">
+          すべてブラウザ内だけで動作する、軽量・完結型の自作Webアプリを並べています。<br />
+          入力データやファイルが外部サーバーへ送信されることはありません。
+        </p>
+      </div>
+
+      <div class="hero-vertical font-mincho" aria-hidden="true">
+        二〇二六年　謹製
+      </div>
+    </section>
+
+    <!-- アプリ一覧 -->
+    <main>
+      <div class="section-header">
+        <h2 class="section-title font-mincho">収蔵道具</h2>
+        <div class="section-line" aria-hidden="true"></div>
+        <span class="app-count font-mincho" id="appCountLabel">弐点</span>
+      </div>
+
+      <div class="app-grid" id="appGrid">
+
+        <!-- 壱：カスタム・パスワード生成 -->
+        <a href="./secure-password-generator.html" class="app-card">
+          <div>
+            <div class="card-head">
+              <div class="card-index-wrap">
+                <span class="card-kanji-num font-mincho" aria-hidden="true">壱</span>
+                <span class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                </span>
+              </div>
+              <span class="card-badge">暗号・保安</span>
+            </div>
+
+            <div class="card-body">
+              <h3 class="card-title font-mincho">カスタム・パスワード生成</h3>
+              <p class="card-subtitle">Secure Password Generator</p>
+              <p class="card-desc">
+                Web Crypto API による暗号学的乱数で安全なパスワードを生成。4〜128桁の指定、記号ごとの詳細カスタマイズ、除外文字ルール、生成履歴を備えています。
+              </p>
+            </div>
+          </div>
+
+          <div class="card-foot">
+            <div class="tag-list">
+              <span class="tag">Web Crypto API</span>
+              <span class="tag">4〜128桁</span>
+              <span class="tag">生成履歴</span>
+            </div>
+            <span class="card-action">
+              開く
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </span>
+          </div>
+        </a>
+
+        <!-- 弐：画像変換・軽量化ツール -->
+        <a href="./image-optimizer.html" class="app-card">
+          <div>
+            <div class="card-head">
+              <div class="card-index-wrap">
+                <span class="card-kanji-num font-mincho" aria-hidden="true">弐</span>
+                <span class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                  </svg>
+                </span>
+              </div>
+              <span class="card-badge">画像・加工</span>
+            </div>
+
+            <div class="card-body">
+              <h3 class="card-title font-mincho">画像変換・軽量化ツール</h3>
+              <p class="card-subtitle">ImageOptimizer</p>
+              <p class="card-desc">
+                JPEG・PNG・WebP の相互変換や画質圧縮、寸法リサイズをブラウザ上で高速に処理。複数画像の一括変換と ZIP まとめて保存にも対応しています。
+              </p>
+            </div>
+          </div>
+
+          <div class="card-foot">
+            <div class="tag-list">
+              <span class="tag">WebP / JPEG / PNG</span>
+              <span class="tag">リサイズ</span>
+              <span class="tag">一括ZIP保存</span>
+            </div>
+            <span class="card-action">
+              開く
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </span>
+          </div>
+        </a>
+
+        <!--
+          新しいアプリを追加するときは、上の <a href="./..." class="app-card"> ... </a> ブロックを
+          ここにコピーして、リンク先・漢数字（参、肆、伍...）・タイトル・説明を書き換えてください。
+        -->
+
+      </div>
+    </main>
+
+    <!-- フッター -->
+    <footer class="site-footer">
+      <span>&copy; 2026 Yunics Highfield</span>
+      <div class="footer-links">
+        <a href="https://github.com/yunics-highfield/static-apps" target="_blank" rel="noopener noreferrer"
+          class="footer-link">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd"
+              d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          GitHub
+        </a>
+        <a href="./LICENSE" class="footer-link">MIT License</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 昼（和紙）/ 夜（漆黒）のテーマ切替処理
+    // =========================================================================
+    (function () {
+      const root = document.documentElement;
+      const toggleBtn = document.getElementById('themeToggle');
+      const iconSun = document.getElementById('iconSun');
+      const iconMoon = document.getElementById('iconMoon');
+      const themeLabel = document.getElementById('themeLabel');
+
+      // 現在のテーマに応じてボタン表示を更新する
+      function syncButton(theme) {
+        if (theme === 'dark') {
+          iconSun.style.display = 'block';
+          iconMoon.style.display = 'none';
+          themeLabel.textContent = '昼の装い';
+        } else {
+          iconSun.style.display = 'none';
+          iconMoon.style.display = 'block';
+          themeLabel.textContent = '夜の装い';
+        }
+      }
+
+      syncButton(root.getAttribute('data-theme') || 'light');
+
+      toggleBtn.addEventListener('click', function () {
+        const current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        const next = current === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('theme', next);
+        syncButton(next);
+      });
+
+      // カード数を自動カウントして漢数字で表示（壱〜拾、それ以上は算用数字）
+      const kanjiNums = ['零', '壱', '弐', '参', '肆', '伍', '陸', '漆', '捌', '玖', '拾'];
+      const count = document.querySelectorAll('#appGrid .app-card').length;
+      const countLabel = document.getElementById('appCountLabel');
+      if (countLabel) {
+        const numText = count < kanjiNums.length ? kanjiNums[count] : String(count);
+        countLabel.textContent = numText + '点';
+      }
+    })();
+  </script>
+</body>
+
+</html>
