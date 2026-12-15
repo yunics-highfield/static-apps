@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23B83B2A'/%3E%3Crect x='6' y='6' width='52' height='52' rx='4' fill='none' stroke='%23F6F2E9' stroke-width='2.5'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='serif' font-weight='bold' font-size='30' fill='%23F6F2E9'%3E封%3C/text%3E%3C/svg%3E">
-  <script src="./theme.js"></script>
-  <link rel="stylesheet" href="./styles.css">
+  <script src="./theme.js?v=20261215-2"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261215-2">
 </head>
 <body>
   <main class="shell">
@@ -42,8 +42,8 @@
     </header>
 
     <div class="mode-tabs" role="tablist" aria-label="封緘と開封の切り替え">
-      <button type="button" id="tab-seal" class="mode-tab" role="tab" aria-selected="true" aria-controls="seal-panel">封緘する</button>
-      <button type="button" id="tab-open" class="mode-tab" role="tab" aria-selected="false" aria-controls="open-panel">開封する</button>
+      <button type="button" id="tab-seal" class="mode-tab" role="tab" aria-selected="true" aria-controls="seal-panel">封緘</button>
+      <button type="button" id="tab-open" class="mode-tab" role="tab" aria-selected="false" aria-controls="open-panel">開封</button>
     </div>
 
     <div id="seal-panel" role="tabpanel" aria-labelledby="tab-seal">
@@ -132,7 +132,7 @@
 
     <section class="card action-card" aria-labelledby="create-heading">
       <h2 id="create-heading" class="visually-hidden">作成</h2>
-      <button id="create" type="button" class="primary" disabled>封緘する</button>
+      <button id="create" type="button" class="primary" disabled>封緘を実行する</button>
       <button id="cancel" type="button" class="danger" hidden>中止</button>
       <p id="status" class="status" aria-live="polite">ファイルとパスワードを用意してください。</p>
       <div id="progress" class="progress" hidden><span></span></div>
@@ -149,7 +149,7 @@
           <button id="download-checksum" type="button" class="secondary">チェックサムを保存</button>
           <button id="copy-checksum" type="button" class="ghost">SHA-256をコピー</button>
         </div>
-        <p class="hint">保管前に、ダウンロードした7zを「開封する」側や7-Zipで一度開けることと、パスワードを保存したことを確認してください。</p>
+        <p class="hint">保管前に、ダウンロードした7zを「開封」側や7-Zipで一度開けることと、パスワードを保存したことを確認してください。</p>
       </div>
 
       <details id="log-details" hidden>
@@ -234,6 +234,7 @@
       <p>© 2026 Yunics Highfield　／　7-Zip 24.09をWebAssembly化した <code>7z-wasm</code> 1.2.0を同梱しています。ライセンスは <a href="./vendor/7z-wasm/License.txt">License.txt</a> と <a href="./vendor/7z-wasm/unRarLicense.txt">unRarLicense.txt</a>、出典と再生成方法は <a href="./vendor/7z-wasm/README.md">README.md</a> を参照してください。</p>
     </footer>
   </main>
-  <script type="module" src="./app.js"></script>
+  <script src="./tabs.js?v=20261215-2"></script>
+  <script type="module" src="./app.js?v=20261215-2"></script>
 </body>
 </html>
