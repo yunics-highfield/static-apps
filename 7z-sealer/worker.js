@@ -1,13 +1,13 @@
-import SevenZip from "./vendor/7z-wasm/7zz.es6.js?v=20261215-2";
+import SevenZip from "./vendor/7z-wasm/7zz.es6.js?v=20261215-3";
 import {
   createEncrypted7z,
   verifyEncrypted7z,
   listEncrypted7z,
   extractFileFrom7z,
-} from "./archive-core.mjs?v=20261215-2";
+} from "./archive-core.mjs?v=20261215-3";
 
 const WASM_SHA256 = "e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285";
-const locateFile = (path) => new URL(`./vendor/7z-wasm/${path}?v=20261215-2`, import.meta.url).href;
+const locateFile = (path) => new URL(`./vendor/7z-wasm/${path}?v=20261215-3`, import.meta.url).href;
 let wasmBinaryPromise = null;
 
 async function loadWasmBinary() {
@@ -15,7 +15,7 @@ async function loadWasmBinary() {
     throw new Error("このブラウザは暗号化エンジンの展開に対応していません。最新版のChrome、Edge、Firefox、Safariでお試しください。");
   }
 
-  const response = await fetch(new URL("./vendor/7z-wasm/7zz.wasm.gz.b64?v=20261215-2", import.meta.url));
+  const response = await fetch(new URL("./vendor/7z-wasm/7zz.wasm.gz.b64?v=20261215-3", import.meta.url));
   if (!response.ok) throw new Error("暗号化エンジンを読み込めませんでした。");
 
   const base64 = (await response.text()).replace(/\s+/g, "");

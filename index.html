@@ -36,6 +36,10 @@
       --accent-shu-soft: rgba(184, 59, 42, 0.08);
       --accent-ai: #1e3a5f;         /* 藍色 */
       --accent-kin: #a68246;        /* 金茶 */
+      --bg-surface-sub: #f1ece0;    /* 鳥の子色 */
+      --accent-matcha: #2f5e44;     /* 千歳緑 */
+      --accent-matcha-bg: #e7f0ea;
+      --accent-matcha-border: #bad1c2;
       --pattern-color: rgba(140, 128, 108, 0.08);
       --shadow-card: 0 4px 20px -4px rgba(31, 29, 26, 0.06);
       --shadow-card-hover: 0 14px 28px -8px rgba(31, 29, 26, 0.12);
@@ -56,6 +60,10 @@
       --accent-shu-soft: rgba(212, 85, 66, 0.14);
       --accent-ai: #6890bd;         /* 浅葱・淡藍 */
       --accent-kin: #c9a468;        /* 黄金茶 */
+      --bg-surface-sub: #26231e;    /* 憲法染 */
+      --accent-matcha: #73b892;     /* 若竹・青竹 */
+      --accent-matcha-bg: rgba(47, 94, 68, 0.25);
+      --accent-matcha-border: rgba(115, 184, 146, 0.35);
       --pattern-color: rgba(235, 229, 216, 0.035);
       --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.35);
       --shadow-card-hover: 0 16px 32px -8px rgba(0, 0, 0, 0.55);
@@ -125,8 +133,10 @@
        ========================================================================== */
     .top-bar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
+      gap: 0.75rem 1rem;
       margin-bottom: 2.5rem;
       padding-bottom: 0.75rem;
       border-bottom: 1px solid var(--border-line);
@@ -139,29 +149,60 @@
       text-transform: uppercase;
     }
 
+    /* ヘッダ右側：他アプリの「外部送信なし」バッジ＋装いボタンを使い回して統一 */
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-left: auto;
+    }
+
+    .local-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      padding: 0.25rem 0.625rem;
+      border: 1px solid var(--accent-matcha-border);
+      border-radius: 4px;
+      background: var(--accent-matcha-bg);
+      color: var(--accent-matcha);
+      font-size: 0.75rem;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .local-badge svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
     .theme-toggle {
       display: inline-flex;
       align-items: center;
-      gap: 0.45rem;
-      padding: 0.35rem 0.75rem;
+      gap: 0.375rem;
+      padding: 0.375rem 0.625rem;
       background: var(--bg-surface);
       border: 1px solid var(--border-line);
-      border-radius: 3px;
+      border-radius: 4px;
       color: var(--text-muted);
       font-family: inherit;
-      font-size: 0.78rem;
+      font-size: 0.75rem;
+      font-weight: 500;
       cursor: pointer;
       transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
     }
 
     .theme-toggle:hover {
       border-color: var(--accent-kin);
+      background: var(--bg-surface-sub);
       color: var(--text-main);
     }
 
     .theme-toggle svg {
-      width: 14px;
-      height: 14px;
+      width: 16px;
+      height: 16px;
     }
 
     /* ==========================================================================
@@ -556,6 +597,10 @@
         margin-bottom: 1.75rem;
       }
 
+      .site-slug {
+        display: none;
+      }
+
       .hero {
         margin-bottom: 2.5rem;
       }
@@ -617,7 +662,9 @@
     <!-- 上部バー -->
     <header class="top-bar">
       <span class="site-slug">yunics-highfield / static-apps</span>
-      <button type="button" id="themeToggle" class="theme-toggle" aria-label="配色を切り替える">
+      <div class="header-actions">
+        <span class="local-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>外部送信なし</span>
+        <button type="button" id="themeToggle" class="theme-toggle" aria-label="配色を切り替える">
         <!-- 太陽アイコン（夜→昼） -->
         <svg id="iconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round" style="display: none;">
@@ -629,8 +676,9 @@
           stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
         </svg>
-        <span id="themeLabel">夜の装い</span>
-      </button>
+          <span id="themeLabel">夜の装い</span>
+        </button>
+      </div>
     </header>
 
     <!-- タイトルエリア -->
@@ -663,7 +711,7 @@
       <div class="app-grid" id="appGrid">
 
         <!-- 壱：カスタム・パスワード生成 -->
-        <a href="./secure-password-generator.html" class="app-card">
+        <a href="./secure-password-generator.html?v=20261215-3" class="app-card">
           <div>
             <div class="card-head">
               <div class="card-index-wrap">
@@ -705,7 +753,7 @@
         </a>
 
         <!-- 弐：画像変換・軽量化ツール -->
-        <a href="./image-optimizer.html" class="app-card">
+        <a href="./image-optimizer.html?v=20261215-3" class="app-card">
           <div>
             <div class="card-head">
               <div class="card-index-wrap">
@@ -748,7 +796,7 @@
         </a>
 
         <!-- 参：7z封緘ツール -->
-        <a href="./7z-sealer/?v=20261215-2" class="app-card">
+        <a href="./7z-sealer/?v=20261215-3" class="app-card">
           <div>
             <div class="card-head">
               <div class="card-index-wrap">
