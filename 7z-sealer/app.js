@@ -299,7 +299,7 @@ async function createArchive() {
       }
     }
 
-    worker = new Worker(new URL("./worker.js?v=20261215-3", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./worker.js?v=20261215-4", import.meta.url), { type: "module" });
     const phaseMessages = {
       engine: "暗号化エンジンを読み込んでいます…",
       staging: "ファイルを準備しています…",
@@ -579,7 +579,7 @@ function friendlyOpenError(error) {
 
 async function runOpenWorker(message) {
   const buffer = await openArchiveFile.arrayBuffer();
-  openWorker = new Worker(new URL("./worker.js?v=20261215-3", import.meta.url), { type: "module" });
+  openWorker = new Worker(new URL("./worker.js?v=20261215-4", import.meta.url), { type: "module" });
   const phaseMessages = {
     engine: "暗号化エンジンを読み込んでいます…",
     listing: "中身を読み取っています…",
