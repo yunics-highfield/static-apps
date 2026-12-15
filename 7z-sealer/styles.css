@@ -217,6 +217,35 @@ h1 {
   user-select: none;
 }
 
+[hidden] { display: none !important; }
+
+.mode-tabs {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 0 0.25rem;
+}
+.mode-tab {
+  flex: 1 1 0;
+  padding: 0.8rem 1rem;
+  background: var(--bg-surface-sub);
+  border: 1px solid var(--border-line);
+  color: var(--text-muted);
+  font-family: "Shippori Mincho", "Yu Mincho", serif;
+  font-size: 1.02rem;
+  letter-spacing: 0.14em;
+}
+.mode-tab:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--accent-kin);
+  color: var(--text-main);
+}
+.mode-tab[aria-selected="true"] {
+  background: var(--accent-shu);
+  border-color: var(--accent-shu);
+  color: #fdfbf7;
+}
+.mode-tab[aria-selected="true"]:hover { background: var(--accent-shu-hover); }
+
 .card {
   position: relative;
   margin: 1.25rem 0;

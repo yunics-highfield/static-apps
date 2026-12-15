@@ -1,5 +1,10 @@
 import SevenZip from "./vendor/7z-wasm/7zz.es6.js";
-import { createEncrypted7z, verifyEncrypted7z } from "./archive-core.mjs";
+import {
+  createEncrypted7z,
+  verifyEncrypted7z,
+  listEncrypted7z,
+  extractFileFrom7z,
+} from "./archive-core.mjs";
 
 const WASM_SHA256 = "e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285";
 const locateFile = (path) => new URL(`./vendor/7z-wasm/${path}`, import.meta.url).href;
@@ -37,55 +42,96 @@ function getWasmBinary() {
   return wasmBinaryPromise;
 }
 
-self.addEventListener("message", async (event) => {
-  const { entries, password, level, solid, verify } = event.data ?? {};
-  try {
-    self.postMessage({ type: "phase", phase: "engine" });
-    const wasmBinary = await getWasmBinary();
-    const preparedEntries = entries.map((entry) => ({
-      path: entry.path,
-      kind: entry.kind,
-      lastModified: entry.lastModified,
-      data: entry.kind === "file" ? new Uint8Array(entry.buffer) : undefined,
-    }));
+const phase = (name) => self.postMessage({ type: "phase", phase: name });
 
-    const { archive, log } = await createEncrypted7z({
+async function handleCreate(data, wasmBinary) {
+  const { entries, password, level, solid, verify } = data;
+  const preparedEntries = entries.map((entry) => ({
+    path: entry.path,
+    kind: entry.kind,
+    lastModified: entry.lastModified,
+    data: entry.kind === "file" ? new Uint8Array(entry.buffer) : undefined,
+  }));
+
+  const { archive, log } = await createEncrypted7z({
+    SevenZip,
+    locateFile,
+    wasmBinary,
+    entries: preparedEntries,
+    password,
+    level,
+    solid,
+    onPhase: phase,
+  });
+
+  let verifyLog = "";
+  if (verify) {
+    ({ log: verifyLog } = await verifyEncrypted7z({
       SevenZip,
       locateFile,
       wasmBinary,
-      entries: preparedEntries,
+      archive,
       password,
-      level,
-      solid,
-      onPhase: (phase) => self.postMessage({ type: "phase", phase }),
-    });
+      onPhase: phase,
+    }));
+  }
 
-    let verifyLog = "";
-    if (verify) {
-      ({ log: verifyLog } = await verifyEncrypted7z({
-        SevenZip,
-        locateFile,
-        wasmBinary,
-        archive,
-        password,
-        onPhase: (phase) => self.postMessage({ type: "phase", phase }),
-      }));
-    }
+  // Copy into a fresh ArrayBuffer so it can be transferred back to the page.
+  const buffer = archive.slice().buffer;
+  self.postMessage({ type: "done", buffer, log, verifyLog }, [buffer]);
+}
 
-    // Copy into a fresh ArrayBuffer so it can be transferred back to the page.
-    const buffer = archive.slice().buffer;
-    self.postMessage(
-      {
-        type: "done",
-        buffer,
-        log,
-        verifyLog,
-      },
-      [buffer],
-    );
+async function handleList(data, wasmBinary) {
+  const { entries, log } = await listEncrypted7z({
+    SevenZip,
+    locateFile,
+    wasmBinary,
+    archive: new Uint8Array(data.buffer),
+    password: data.password,
+    onPhase: phase,
+  });
+  self.postMessage({ type: "listed", entries, log });
+}
+
+async function handleVerify(data, wasmBinary) {
+  const { log } = await verifyEncrypted7z({
+    SevenZip,
+    locateFile,
+    wasmBinary,
+    archive: new Uint8Array(data.buffer),
+    password: data.password,
+    onPhase: phase,
+  });
+  self.postMessage({ type: "verified", log });
+}
+
+async function handleExtract(data, wasmBinary) {
+  const { data: extracted, log } = await extractFileFrom7z({
+    SevenZip,
+    locateFile,
+    wasmBinary,
+    archive: new Uint8Array(data.buffer),
+    password: data.password,
+    path: data.path,
+    onPhase: phase,
+  });
+  const buffer = extracted.slice().buffer;
+  self.postMessage({ type: "extracted", buffer, log }, [buffer]);
+}
+
+self.addEventListener("message", async (event) => {
+  const data = event.data ?? {};
+  try {
+    phase("engine");
+    const wasmBinary = await getWasmBinary();
+    if (data.type === "list") await handleList(data, wasmBinary);
+    else if (data.type === "verify") await handleVerify(data, wasmBinary);
+    else if (data.type === "extract") await handleExtract(data, wasmBinary);
+    else await handleCreate(data, wasmBinary);
   } catch (error) {
     self.postMessage({
       type: "error",
+      code: error?.code ?? "",
       message: error instanceof Error ? error.message : String(error),
     });
   }

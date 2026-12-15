@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="ファイル名まで隠すAES-256暗号化7zを、ブラウザ内だけで作成する静的Webアプリ">
+  <meta name="description" content="ファイル名まで隠すAES-256暗号化7zの作成と開封を、ブラウザ内だけで行う静的Webアプリ">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>7z封緘ツール — 小道具帖</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,17 +30,23 @@
           <h1>7z封緘ツール</h1>
           <span class="hanko-seal" aria-hidden="true">封<br>緘</span>
         </div>
-        <p class="lead">ファイル名まで隠すAES-256暗号化 <code>.7z</code> を、ブラウザの中だけで作ります。ファイルもパスワードもサーバーへ送信しません。</p>
+        <p class="lead">ファイル名まで隠すAES-256暗号化 <code>.7z</code> を、ブラウザの中だけで作り、開封もできます。ファイルもパスワードもサーバーへ送信しません。</p>
         <div class="badges" aria-label="特徴">
           <span>AES-256</span>
           <span>ファイル名暗号化</span>
-          <span>自己検証</span>
+          <span>開封・個別ダウンロード</span>
           <span>送信なし</span>
         </div>
       </div>
       <div class="hero-vertical" aria-hidden="true">封をして、静かに仕舞う</div>
     </header>
 
+    <div class="mode-tabs" role="tablist" aria-label="封緘と開封の切り替え">
+      <button type="button" id="tab-seal" class="mode-tab" role="tab" aria-selected="true" aria-controls="seal-panel">封緘する</button>
+      <button type="button" id="tab-open" class="mode-tab" role="tab" aria-selected="false" aria-controls="open-panel">開封する</button>
+    </div>
+
+    <div id="seal-panel" role="tabpanel" aria-labelledby="tab-seal">
     <section class="card" aria-labelledby="files-heading">
       <div class="section-heading">
         <span class="step">壱</span>
@@ -143,7 +149,7 @@
           <button id="download-checksum" type="button" class="secondary">チェックサムを保存</button>
           <button id="copy-checksum" type="button" class="ghost">SHA-256をコピー</button>
         </div>
-        <p class="hint">保管前に、ダウンロードした7zを7-Zipで一度開けることと、パスワードを保存したことを確認してください。</p>
+        <p class="hint">保管前に、ダウンロードした7zを「開封する」側や7-Zipで一度開けることと、パスワードを保存したことを確認してください。</p>
       </div>
 
       <details id="log-details" hidden>
@@ -151,6 +157,78 @@
         <pre id="log"></pre>
       </details>
     </section>
+    </div>
+
+    <div id="open-panel" role="tabpanel" aria-labelledby="tab-open" hidden>
+    <section class="card" aria-labelledby="open-files-heading">
+      <div class="section-heading">
+        <span class="step">壱</span>
+        <div>
+          <h2 id="open-files-heading">開封する7z</h2>
+          <p><code>.7z</code> ファイルをドロップするか、ボタンから選んでください。ファイルもパスワードもサーバーへ送信せず、このブラウザの中だけで開封します。</p>
+        </div>
+      </div>
+
+      <div id="open-drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="7zファイルを選ぶ、またはドロップする">
+        <strong>ここへドロップ</strong>
+        <span>.7z ファイルを1つ</span>
+      </div>
+      <div class="button-row">
+        <button id="open-pick-file" type="button">7zファイルを選ぶ</button>
+        <button id="open-clear-file" type="button" class="ghost" disabled>外す</button>
+      </div>
+      <input id="open-file-input" type="file" accept=".7z,application/x-7z-compressed" hidden>
+      <div id="open-file-summary" class="file-summary" aria-live="polite">まだ選択されていません。</div>
+      <p class="hint">大きな書庫や大きな個別ファイルはブラウザのメモリを圧迫します。その場合はPCのChrome推奨です。小さいファイルだけを取り出す用途なら、スマホでも使えます。</p>
+    </section>
+
+    <section class="card" aria-labelledby="open-password-heading">
+      <div class="section-heading">
+        <span class="step">弐</span>
+        <div>
+          <h2 id="open-password-heading">封の鍵</h2>
+          <p>封緘したときのパスワードを入力してください。パスワードなしの7zは空欄のまま進めます。</p>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>パスワード</span>
+        <span class="password-row">
+          <input id="open-password" type="password" autocomplete="current-password" placeholder="封緘時のパスワード">
+          <button id="open-toggle-password" type="button" class="secondary small">表示</button>
+        </span>
+      </label>
+    </section>
+
+    <section class="card action-card" aria-labelledby="open-action-heading">
+      <div class="section-heading">
+        <span class="step">参</span>
+        <div>
+          <h2 id="open-action-heading">開封と検証</h2>
+          <p>まず中身を一覧表示し、必要なファイルだけを個別にダウンロードできます。「全体を検証」は解凍せずに書庫が壊れていないかを確認します。</p>
+        </div>
+      </div>
+
+      <div class="button-row">
+        <button id="open-list" type="button" class="primary" disabled>中身を一覧表示</button>
+        <button id="open-verify" type="button" class="secondary" disabled>全体を検証</button>
+        <button id="open-cancel" type="button" class="danger" hidden>中止</button>
+      </div>
+      <p id="open-status" class="status" aria-live="polite">7zファイルとパスワードを用意してください。</p>
+      <div id="open-progress" class="progress" hidden><span></span></div>
+
+      <div id="open-entries-wrap" hidden>
+        <div id="open-entries-summary" class="file-summary" aria-live="polite"></div>
+        <ul id="open-entry-list" class="file-list"></ul>
+        <p class="hint">ダウンロード名は、フォルダ入りの書庫でも重ならないよう、フォルダ名を含めた名前になります。取り出した平文ファイルは、使い終わったら消しておいてください。</p>
+      </div>
+
+      <details id="open-log-details" hidden>
+        <summary>処理ログ</summary>
+        <pre id="open-log"></pre>
+      </details>
+    </section>
+    </div>
 
     <footer>
       <p>© 2026 Yunics Highfield　／　7-Zip 24.09をWebAssembly化した <code>7z-wasm</code> 1.2.0を同梱しています。ライセンスは <a href="./vendor/7z-wasm/License.txt">License.txt</a> と <a href="./vendor/7z-wasm/unRarLicense.txt">unRarLicense.txt</a>、出典と再生成方法は <a href="./vendor/7z-wasm/README.md">README.md</a> を参照してください。</p>

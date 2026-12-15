@@ -39,22 +39,49 @@ function parentPath(path) {
   return index === -1 ? "" : path.slice(0, index);
 }
 
+function sevenZipError(code, logs) {
+  const detail = cleanLog(logs).split("\n").filter(Boolean).slice(-8).join("\n");
+  const error = new Error(detail || `7-Zipが終了コード ${code} で失敗しました。`);
+  if (/wrong password|cannot open encrypted archive/i.test(detail)) {
+    error.code = "wrong-password";
+  } else if (/data error|headers error|crc failed|is not archive|unexpected end of archive/i.test(detail)) {
+    error.code = "corrupt-archive";
+  }
+  return error;
+}
+
 function runSevenZip(module, args, logs) {
   let code;
   try {
     code = module.callMain([...args]);
   } catch (error) {
     code = typeof error?.status === "number" ? error.status : 1;
-    if (code !== 0) {
-      const detail = cleanLog(logs).split("\n").filter(Boolean).slice(-8).join("\n");
-      throw new Error(detail || `7-Zipが終了コード ${code} で失敗しました。`);
-    }
+    if (code !== 0) throw sevenZipError(code, logs);
   }
-  if (code !== 0) {
-    const detail = cleanLog(logs).split("\n").filter(Boolean).slice(-8).join("\n");
-    throw new Error(detail || `7-Zipが終了コード ${code} で失敗しました。`);
-  }
+  if (code !== 0) throw sevenZipError(code, logs);
   return code;
+}
+
+function passwordArgs(password) {
+  // An empty password means "no password switch", so plain (unencrypted)
+  // archives can be opened too. Passing a bare "-p" would prompt instead.
+  return typeof password === "string" && password.length > 0 ? [`-p${password}`] : [];
+}
+
+async function openArchive({ SevenZip, locateFile, wasmBinary, archive }) {
+  if (typeof SevenZip !== "function") throw new Error("7z-wasmが読み込まれていません。");
+  if (!(archive instanceof Uint8Array) || archive.length === 0) {
+    throw new Error("開封対象の7zファイルが不正です。");
+  }
+  const logs = [];
+  const sevenZip = await SevenZip({
+    locateFile,
+    wasmBinary,
+    print: (line) => logs.push(line),
+    printErr: (line) => logs.push(line),
+  });
+  sevenZip.FS.writeFile("/archive.7z", archive);
+  return { sevenZip, logs };
 }
 
 /**
@@ -161,16 +188,90 @@ export async function createEncrypted7z({
 }
 
 export async function verifyEncrypted7z({ SevenZip, locateFile, wasmBinary, archive, password, onPhase = () => {} }) {
-  if (!(archive instanceof Uint8Array)) throw new Error("検証対象のアーカイブが不正です。");
   onPhase("verifying");
-  const logs = [];
-  const sevenZip = await SevenZip({
-    locateFile,
-    wasmBinary,
-    print: (line) => logs.push(line),
-    printErr: (line) => logs.push(line),
-  });
-  sevenZip.FS.writeFile("/archive.7z", archive);
-  runSevenZip(sevenZip, ["t", "-y", `-p${password}`, "/archive.7z"], logs);
+  const { sevenZip, logs } = await openArchive({ SevenZip, locateFile, wasmBinary, archive });
+  runSevenZip(sevenZip, ["t", "-y", ...passwordArgs(password), "/archive.7z"], logs);
   return { log: cleanLog(logs) };
+}
+
+function parseTechnicalListing(log) {
+  const lines = log.split("\n");
+  const separator = lines.findIndex((line) => line.trim() === "----------");
+  if (separator === -1) throw new Error("アーカイブの中身を読み取れませんでした。");
+  const entries = [];
+  let current = null;
+  const flush = () => {
+    if (current && typeof current.path === "string" && current.path !== "") entries.push(current);
+    current = null;
+  };
+  for (const line of lines.slice(separator + 1)) {
+    if (line.trim() === "") {
+      flush();
+      continue;
+    }
+    const match = line.match(/^([^=]+?) = (.*)$/);
+    if (!match) continue;
+    const [, key, value] = match;
+    current ??= {};
+    if (key === "Path") current.path = value;
+    else if (key === "Size") current.size = Number.parseInt(value, 10) || 0;
+    else if (key === "Packed Size") current.packedSize = Number.parseInt(value, 10) || 0;
+    else if (key === "Folder") current.folder = value.trim() === "+";
+    else if (key === "Attributes") current.attributes = value;
+  }
+  flush();
+  return entries.map((entry) => ({
+    path: entry.path,
+    size: entry.size ?? 0,
+    packedSize: entry.packedSize ?? 0,
+    // Older archives may omit "Folder"; fall back to the DOS directory bit.
+    folder: entry.folder ?? /(^|\s)D/.test(entry.attributes ?? ""),
+  }));
+}
+
+/**
+ * List the contents of a (possibly header-encrypted) .7z archive in memory.
+ * With a wrong password this throws an error with code "wrong-password"
+ * before any entry name is revealed.
+ */
+export async function listEncrypted7z({ SevenZip, locateFile, wasmBinary, archive, password, onPhase = () => {} }) {
+  onPhase("listing");
+  const { sevenZip, logs } = await openArchive({ SevenZip, locateFile, wasmBinary, archive });
+  runSevenZip(sevenZip, ["l", "-slt", "-y", ...passwordArgs(password), "/archive.7z"], logs);
+  const log = cleanLog(logs);
+  return { entries: parseTechnicalListing(log), log };
+}
+
+/**
+ * Extract exactly one entry from a .7z archive in memory.
+ * Flat extraction ("e") plus an exact-name match ("-spd" disables wildcards)
+ * keeps archive paths from ever steering where data lands, even for hostile
+ * archives containing "../" style names.
+ */
+export async function extractFileFrom7z({ SevenZip, locateFile, wasmBinary, archive, password, path, onPhase = () => {} }) {
+  if (typeof path !== "string" || path === "") throw new Error("取り出すファイルが指定されていません。");
+  onPhase("extracting");
+  const { sevenZip, logs } = await openArchive({ SevenZip, locateFile, wasmBinary, archive });
+  sevenZip.FS.mkdir("/out");
+  runSevenZip(
+    sevenZip,
+    ["e", "-y", "-spd", ...passwordArgs(password), "-o/out", "/archive.7z", "--", path],
+    logs,
+  );
+  const names = sevenZip.FS.readdir("/out").filter((name) => name !== "." && name !== "..");
+  const files = names.filter((name) => {
+    try {
+      // lstat (not stat) so a symlink entry is never followed.
+      const stat = sevenZip.FS.lstat ?? sevenZip.FS.stat;
+      return (stat(`/out/${name}`).mode & 0o170000) === 0o100000;
+    } catch {
+      return false;
+    }
+  });
+  if (files.length !== 1) {
+    throw new Error(`ファイルを1件だけ取り出せませんでした: ${path}`);
+  }
+  const data = sevenZip.FS.readFile(`/out/${files[0]}`);
+  if (!(data instanceof Uint8Array)) throw new Error(`ファイル内容を読み取れませんでした: ${path}`);
+  return { data, log: cleanLog(logs) };
 }

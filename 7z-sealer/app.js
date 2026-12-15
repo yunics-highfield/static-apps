@@ -316,6 +316,7 @@ async function createArchive() {
       });
       worker.addEventListener("error", (event) => reject(new Error(event.message || "Workerでエラーが発生しました。")));
       worker.postMessage({
+        type: "create",
         entries: prepared,
         password: passwordInput.value,
         level: Number(levelSelect.value),
@@ -439,3 +440,313 @@ $("copy-checksum").addEventListener("click", async () => {
 });
 
 updateUi();
+
+// ---------------------------------------------------------------------------
+// 開封（unseal）: list, verify, and download individual files from a .7z.
+// Everything stays in this browser; the archive and password are never sent.
+// ---------------------------------------------------------------------------
+
+const tabSeal = $("tab-seal");
+const tabOpen = $("tab-open");
+const sealPanel = $("seal-panel");
+const openPanel = $("open-panel");
+const openDropZone = $("open-drop-zone");
+const openFileInput = $("open-file-input");
+const openFileSummary = $("open-file-summary");
+const openClearFileButton = $("open-clear-file");
+const openPasswordInput = $("open-password");
+const openListButton = $("open-list");
+const openVerifyButton = $("open-verify");
+const openCancelButton = $("open-cancel");
+const openStatusEl = $("open-status");
+const openProgressEl = $("open-progress");
+const openEntriesWrap = $("open-entries-wrap");
+const openEntriesSummary = $("open-entries-summary");
+const openEntryList = $("open-entry-list");
+const openLogDetails = $("open-log-details");
+const openLogEl = $("open-log");
+
+let openArchiveFile = null;
+let openEntries = [];
+let openWorker = null;
+
+function setMode(mode) {
+  const opening = mode === "open";
+  tabSeal.setAttribute("aria-selected", String(!opening));
+  tabOpen.setAttribute("aria-selected", String(opening));
+  sealPanel.hidden = opening;
+  openPanel.hidden = !opening;
+}
+tabSeal.addEventListener("click", () => setMode("seal"));
+tabOpen.addEventListener("click", () => setMode("open"));
+
+function setOpenStatus(message, kind = "") {
+  openStatusEl.textContent = message;
+  openStatusEl.className = `status ${kind}`.trim();
+}
+
+function updateOpenUi() {
+  const busy = Boolean(openWorker);
+  openClearFileButton.disabled = !openArchiveFile || busy;
+  openListButton.disabled = !openArchiveFile || busy;
+  openVerifyButton.disabled = !openArchiveFile || busy;
+  openCancelButton.hidden = !busy;
+  openProgressEl.hidden = !busy;
+  if (!openArchiveFile) {
+    openFileSummary.textContent = "まだ選択されていません。";
+  } else {
+    let summary = `${openArchiveFile.name} / ${formatBytes(openArchiveFile.size)}`;
+    if (openArchiveFile.size > 200 * 1024 * 1024) {
+      summary += " — 大きい書庫のため、PCのChrome推奨です。";
+    }
+    openFileSummary.textContent = summary;
+  }
+  for (const button of openEntryList.querySelectorAll("button")) {
+    button.disabled = busy;
+  }
+}
+
+function clearOpenEntries() {
+  openEntries = [];
+  openEntryList.replaceChildren();
+  openEntriesWrap.hidden = true;
+  openLogDetails.hidden = true;
+  openLogEl.textContent = "";
+}
+
+function selectOpenArchive(file) {
+  if (!file) return;
+  openArchiveFile = file;
+  clearOpenEntries();
+  updateOpenUi();
+  setOpenStatus("パスワードを入力して「中身を一覧表示」を押してください。");
+}
+
+openDropZone.addEventListener("click", () => openFileInput.click());
+openDropZone.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openFileInput.click();
+  }
+});
+for (const eventName of ["dragenter", "dragover"]) {
+  openDropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    openDropZone.classList.add("dragging");
+  });
+}
+for (const eventName of ["dragleave", "drop"]) {
+  openDropZone.addEventListener(eventName, () => openDropZone.classList.remove("dragging"));
+}
+openDropZone.addEventListener("drop", (event) => {
+  event.preventDefault();
+  selectOpenArchive(event.dataTransfer?.files?.[0]);
+});
+$("open-pick-file").addEventListener("click", () => openFileInput.click());
+openFileInput.addEventListener("change", () => {
+  selectOpenArchive(openFileInput.files?.[0]);
+  openFileInput.value = "";
+});
+openClearFileButton.addEventListener("click", () => {
+  openArchiveFile = null;
+  clearOpenEntries();
+  updateOpenUi();
+  setOpenStatus("選択を解除しました。");
+});
+openPasswordInput.addEventListener("input", () => {
+  // A listing was produced with the previous password; do not keep showing
+  // names that the current password may not be entitled to see.
+  if (openEntries.length > 0) {
+    clearOpenEntries();
+    setOpenStatus("パスワードが変わったため、一覧を消しました。もう一度一覧表示してください。");
+  }
+});
+$("open-toggle-password").addEventListener("click", (event) => {
+  const showing = openPasswordInput.type === "text";
+  openPasswordInput.type = showing ? "password" : "text";
+  event.currentTarget.textContent = showing ? "表示" : "隠す";
+});
+
+function friendlyOpenError(error) {
+  if (error?.code === "wrong-password") {
+    return "パスワードが違うか、書庫が壊れているため開けませんでした。中身は表示していません。";
+  }
+  if (error?.code === "corrupt-archive") {
+    return "書庫が壊れているか、7z形式ではないため開けませんでした。";
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function runOpenWorker(message) {
+  const buffer = await openArchiveFile.arrayBuffer();
+  openWorker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  const phaseMessages = {
+    engine: "暗号化エンジンを読み込んでいます…",
+    listing: "中身を読み取っています…",
+    verifying: "全体を検証しています…",
+    extracting: "ファイルを取り出しています…",
+  };
+  try {
+    return await new Promise((resolve, reject) => {
+      openWorker.addEventListener("message", (event) => {
+        const reply = event.data;
+        if (reply.type === "phase") setOpenStatus(phaseMessages[reply.phase] ?? "処理しています…");
+        if (reply.type === "listed" || reply.type === "verified" || reply.type === "extracted") resolve(reply);
+        if (reply.type === "error") {
+          const error = new Error(reply.message);
+          error.code = reply.code;
+          reject(error);
+        }
+      });
+      openWorker.addEventListener("error", (event) => reject(new Error(event.message || "Workerでエラーが発生しました。")));
+      openWorker.postMessage({ ...message, buffer, password: openPasswordInput.value }, [buffer]);
+    });
+  } finally {
+    openWorker?.terminate();
+    openWorker = null;
+    updateOpenUi();
+  }
+}
+
+function showOpenLog(log) {
+  if (log) {
+    openLogEl.textContent = log;
+    openLogDetails.hidden = false;
+  }
+}
+
+// Flatten "folder/name.txt" to "folder__name.txt" so downloads from
+// different folders never collide, and strip anything path-like or unsafe
+// from hostile archive entry names.
+function downloadNameFor(entryPath, usedNames) {
+  const parts = entryPath
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((part) => part !== "" && part !== "." && part !== "..")
+    .map((part) => part.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/^\.+/, "-"));
+  let name = parts.join("__") || "file";
+  if (usedNames.has(name)) {
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : "";
+    let suffix = 2;
+    while (usedNames.has(`${stem} (${suffix})${ext}`)) suffix += 1;
+    name = `${stem} (${suffix})${ext}`;
+  }
+  usedNames.add(name);
+  return name;
+}
+
+async function downloadEntry(entry, button) {
+  if (entry.size > 200 * 1024 * 1024) {
+    const ok = window.confirm(
+      `「${entry.path}」は ${formatBytes(entry.size)} あります。ブラウザのメモリ不足で失敗する可能性があります。PCのChrome推奨ですが、続けますか？`,
+    );
+    if (!ok) return;
+  }
+  button.disabled = true;
+  setOpenStatus(`「${entry.path}」を取り出しています…`);
+  updateOpenUi();
+  try {
+    const result = await runOpenWorker({ type: "extract", path: entry.path });
+    const url = URL.createObjectURL(new Blob([result.buffer], { type: "application/octet-stream" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = entry.downloadName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    showOpenLog(result.log);
+    setOpenStatus(`「${entry.downloadName}」をダウンロードしました。`, "ok");
+  } catch (error) {
+    if (error?.message !== "cancelled") setOpenStatus(friendlyOpenError(error), "error");
+  } finally {
+    updateOpenUi();
+  }
+}
+
+function renderOpenEntries() {
+  const files = openEntries.filter((entry) => !entry.folder);
+  const folders = openEntries.filter((entry) => entry.folder);
+  const total = files.reduce((sum, entry) => sum + entry.size, 0);
+  const parts = [`${files.length}ファイル`, `合計 ${formatBytes(total)}`];
+  if (folders.length) parts.push(`フォルダ${folders.length}件`);
+  openEntriesSummary.textContent = parts.join(" / ");
+
+  const usedNames = new Set();
+  for (const entry of openEntries) {
+    entry.downloadName = entry.folder ? "" : downloadNameFor(entry.path, usedNames);
+  }
+
+  openEntryList.replaceChildren();
+  const visible = openEntries.slice(0, 1000);
+  for (const entry of visible) {
+    const li = document.createElement("li");
+    const path = document.createElement("span");
+    path.className = "path";
+    path.textContent = entry.folder ? `${entry.path}/` : entry.path;
+    const size = document.createElement("span");
+    size.className = "size";
+    size.textContent = entry.folder ? "フォルダ" : formatBytes(entry.size);
+    li.append(path, size);
+    if (!entry.folder) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ghost";
+      button.textContent = "ダウンロード";
+      button.addEventListener("click", () => downloadEntry(entry, button));
+      li.append(button);
+    }
+    openEntryList.append(li);
+  }
+  if (openEntries.length > visible.length) {
+    const li = document.createElement("li");
+    li.textContent = `ほか ${openEntries.length - visible.length} 件（多すぎるため表示を省略しています）`;
+    openEntryList.append(li);
+  }
+  openEntriesWrap.hidden = false;
+}
+
+openListButton.addEventListener("click", async () => {
+  if (!openArchiveFile || openWorker) return;
+  clearOpenEntries();
+  setOpenStatus("中身を読み取っています…");
+  updateOpenUi();
+  try {
+    const result = await runOpenWorker({ type: "list" });
+    openEntries = result.entries;
+    renderOpenEntries();
+    showOpenLog(result.log);
+    setOpenStatus("中身を表示しました。必要なファイルを個別にダウンロードできます。", "ok");
+  } catch (error) {
+    clearOpenEntries();
+    if (error?.message !== "cancelled") setOpenStatus(friendlyOpenError(error), "error");
+  } finally {
+    updateOpenUi();
+  }
+});
+
+openVerifyButton.addEventListener("click", async () => {
+  if (!openArchiveFile || openWorker) return;
+  setOpenStatus("全体を検証しています…");
+  updateOpenUi();
+  try {
+    const result = await runOpenWorker({ type: "verify" });
+    showOpenLog(result.log);
+    setOpenStatus("検証に成功しました。書庫は壊れていません。", "ok");
+  } catch (error) {
+    if (error?.message !== "cancelled") {
+      setOpenStatus(`検証に失敗しました。${friendlyOpenError(error)}`, "error");
+    }
+  } finally {
+    updateOpenUi();
+  }
+});
+
+openCancelButton.addEventListener("click", () => {
+  openWorker?.terminate();
+  openWorker = null;
+  updateOpenUi();
+  setOpenStatus("中止しました。", "error");
+});
+
+updateOpenUi();
